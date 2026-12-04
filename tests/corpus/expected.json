@@ -1,0 +1,19 @@
+{
+  "safe.sql": {"findings": []},
+  "comments_strings.sql": {"findings": []},
+  "validated_note.sql": {"findings": []},
+  "alter_type.sql": {"findings": [{"rule": "alter-type", "line": 3}]},
+  "set_not_null.sql": {"findings": [{"rule": "set-not-null", "line": 4}]},
+  "add_column_default.sql": {"findings": [{"rule": "add-column-default", "line": 3}]},
+  "create_index.sql": {"findings": [{"rule": "create-index-not-concurrent", "line": 2}]},
+  "drop_column.sql": {"findings": [{"rule": "drop-column", "line": 3}]},
+  "rename_column.sql": {"findings": [{"rule": "rename-column", "line": 3}]},
+  "mixed.sql": {
+    "findings": [
+      {"rule": "drop-column", "line": 7},
+      {"rule": "rename-column", "line": 9},
+      {"rule": "alter-type", "line": 11},
+      {"rule": "create-index-not-concurrent", "line": 13}
+    ]
+  }
+}
