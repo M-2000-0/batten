@@ -1,5 +1,7 @@
 # batten
 
+[![CI](https://github.com/M-2000-0/batten/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/M-2000-0/batten/actions/workflows/ci.yml)
+
 A static analyzer for SQL migrations that flags operations which break zero-downtime deploys.
 
 **The failure it prevents:** a migration that passes tests on an empty database, then takes an exclusive lock on a production table for four minutes — or renames a column that the previous app version still reads.
@@ -54,7 +56,7 @@ expected line, the same keywords inside comments and all string forms (silent), 
 multi-statement file reporting only the unsafe subset, and CLI exit codes plus `--json`
 output.
 
-Status: working, tests passing.
+Status: passing — 19 tests on CI ([run history](https://github.com/M-2000-0/batten/actions)).
 
 ## Limitations
 
@@ -63,3 +65,7 @@ Status: working, tests passing.
 - Rule matching is syntactic. Dynamic SQL built with `EXECUTE`, table rewrites caused by
   other statement forms, and PostgreSQL 11+ constant defaults (which no longer rewrite)
   are not modelled.
+
+---
+
+Part of a ten-repo systems portfolio — [M-2000-0](https://github.com/M-2000-0). MIT licensed.
