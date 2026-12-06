@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/M-2000-0/batten/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/M-2000-0/batten/actions/workflows/ci.yml)
 
+Python 3.12 · ~400 lines of source · standard library only, no database connection
+
 A static analyzer for SQL migrations that flags operations which break zero-downtime deploys.
 
 **The failure it prevents:** a migration that passes tests on an empty database, then takes an exclusive lock on a production table for four minutes — or renames a column that the previous app version still reads.
-
-Python 3.12, standard library only. No database connection: it reads the migration file.
 
 ## Usage
 
