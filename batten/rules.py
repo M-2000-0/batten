@@ -20,7 +20,7 @@ RULE_IDS = (
     "rename-column",
 )
 
-_NOTE = re.compile(r"backfill|validated|not valid", re.IGNORECASE)
+_NOTE = re.compile(r"backfill|validat|not valid", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -95,6 +95,8 @@ def _add_column_default(toks: list[Token]) -> list[Finding]:
                 depth += 1
             elif toks[k].text == ")":
                 depth -= 1
+            elif depth == 0 and toks[k].text == ",":
+                break  # next ALTER TABLE action; its DEFAULT is not this column's
             elif depth == 0 and toks[k].is_word("DEFAULT"):
                 return _finding(
                     "add-column-default",
@@ -126,7 +128,15 @@ def _create_index(toks: list[Token]) -> list[Finding]:
 
 def _drop_column(toks: list[Token]) -> list[Finding]:
     for i in range(len(toks) - 1):
-        if toks[i].is_word("DROP") and toks[i + 1].is_word("COLUMN"):
+        if not toks[i].is_word("DROP"):
+            continue
+        nxt = toks[i + 1]
+        # PostgreSQL allows the COLUMN keyword to be omitted; skip the other
+        # ALTER TABLE ... DROP forms, which do not touch a stored column.
+        if nxt.is_word("COLUMN") or (
+            nxt.kind in ("word", "quoted_ident")
+            and not nxt.is_word("CONSTRAINT", "NOT", "DEFAULT", "EXPRESSION")
+        ):
             return _finding(
                 "drop-column",
                 toks[i].line,

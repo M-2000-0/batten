@@ -8,6 +8,12 @@
   "create_index.sql": {"findings": [{"rule": "create-index-not-concurrent", "line": 2}]},
   "drop_column.sql": {"findings": [{"rule": "drop-column", "line": 3}]},
   "rename_column.sql": {"findings": [{"rule": "rename-column", "line": 3}]},
+  "multi_action.sql": {
+    "findings": [
+      {"rule": "add-column-default", "line": 4},
+      {"rule": "drop-column", "line": 6}
+    ]
+  },
   "mixed.sql": {
     "findings": [
       {"rule": "drop-column", "line": 7},

@@ -70,6 +70,44 @@ class RuleExampleTest(unittest.TestCase):
         sql = "-- backfill c, then VALIDATE CONSTRAINT\nALTER TABLE t ALTER COLUMN c SET NOT NULL;\n"
         self.assertEqual(lint(sql), [])
 
+    def test_validate_constraint_note_also_suppresses_set_not_null(self):
+        sql = "-- add the constraint NOT VALID, then VALIDATE CONSTRAINT ck\n"
+        sql += "ALTER TABLE t ALTER COLUMN c SET NOT NULL;\n"
+        self.assertEqual(lint(sql), [])
+
+    def test_set_not_null_without_a_note_still_fires(self):
+        sql = "-- blocking lock until the whole table has been scanned\n"
+        sql += "ALTER TABLE t ALTER COLUMN c SET NOT NULL;\n"
+        self.assertEqual([f.rule for f in lint(sql)], ["set-not-null"])
+
+    def test_drop_column_without_the_column_keyword_fires(self):
+        findings = lint("ALTER TABLE events DROP legacy_payload;")
+        self.assertEqual([f.rule for f in findings], ["drop-column"])
+
+    def test_other_drop_forms_stay_silent(self):
+        sql = (
+            "ALTER TABLE t DROP CONSTRAINT ck;\n"
+            "ALTER TABLE t ALTER COLUMN c DROP NOT NULL;\n"
+            "ALTER TABLE t ALTER COLUMN c DROP DEFAULT;\n"
+        )
+        self.assertEqual(lint(sql), [])
+
+    def test_add_column_default_names_the_column_that_has_it(self):
+        sql = "ALTER TABLE t ADD COLUMN a int, ADD COLUMN b int DEFAULT 0;"
+        findings = lint(sql)
+        self.assertEqual([f.rule for f in findings], ["add-column-default"])
+        self.assertIn("ADD COLUMN b", findings[0].message)
+        self.assertNotIn("ADD COLUMN a", findings[0].message)
+
+    def test_add_columns_without_a_default_stay_silent(self):
+        self.assertEqual(lint("ALTER TABLE t ADD COLUMN a int, ADD COLUMN b int;"), [])
+
+    def test_findings_before_an_unterminated_construct_still_fire(self):
+        self.assertEqual(
+            [f.rule for f in lint("ALTER TABLE t DROP COLUMN x; SELECT 'oops")],
+            ["drop-column"],
+        )
+
 
 class MultiStatementTest(unittest.TestCase):
     def test_mixed_file_reports_exact_subset(self):

@@ -2,46 +2,68 @@
 
 [![CI](https://github.com/M-2000-0/batten/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/M-2000-0/batten/actions/workflows/ci.yml)
 
-Python 3.12 · ~400 lines of source · standard library only, no database connection
+Point batten at a PostgreSQL migration file and it tells you, before the deploy runs,
+which statements will take a heavy lock or break the app version that is still serving
+traffic. It reads the file as text — no database connection, no driver, no
+configuration; the whole tool is standard-library Python.
 
-A static analyzer for SQL migrations that flags operations which break zero-downtime deploys.
+## The problem, concretely
 
-**The failure it prevents:** a migration that passes tests on an empty database, then takes an exclusive lock on a production table for four minutes — or renames a column that the previous app version still reads.
+A migration can look harmless and still hold an `ACCESS EXCLUSIVE` lock on a large
+production table for minutes, or rename a column the previous release is still reading.
+Neither shows up in a test suite that runs against an empty local database, and both
+tend to surface as an incident during the release window. batten keeps a short,
+deliberately opinionated list of the statement shapes behind that class of accident and
+reports the exact line.
 
-## Usage
+## Use it
 
 ```
-python -m batten path/to/migration.sql          # human-readable findings
+python -m batten path/to/migration.sql          # human-readable
 python -m batten path/to/migration.sql --json   # machine-readable
 ```
 
-Exit codes: `0` clean, `1` at least one finding, `2` unreadable path. Every finding carries
-the rule id, line number, why it hurts, and expand/contract guidance for the safe rewrite.
+A clean file prints nothing and exits `0`; a file with at least one finding prints the
+findings and exits `1`; an unreadable path exits `2`. That makes it easy to drop into a
+pre-deploy step:
 
-## What it checks
+```
+python -m batten db/migrations/0042_add_index.sql || exit 1
+```
 
-| Rule id | Fires on | Why it is unsafe |
+Each finding carries the rule id, the line number, a one-line reason, and an
+expand/contract rewrite that avoids the lock.
+
+Once installed the same entry point is exposed as `batten`:
+
+```
+batten path/to/migration.sql
+```
+
+## What it flags
+
+| Rule id | Fires on | Why it's risky |
 | --- | --- | --- |
-| `alter-type` | `ALTER TABLE ... ALTER COLUMN ... TYPE` | table rewrite under `ACCESS EXCLUSIVE` |
-| `set-not-null` | `SET NOT NULL` without a backfill/validated note | full-table scan under `ACCESS EXCLUSIVE` |
-| `add-column-default` | `ALTER TABLE ... ADD COLUMN ... DEFAULT` | table rewrite on PostgreSQL < 11 |
+| `alter-type` | `ALTER TABLE ... ALTER COLUMN ... TYPE` (either spelling) | full rewrite under `ACCESS EXCLUSIVE` |
+| `set-not-null` | `SET NOT NULL` with no backfill/validation note nearby | full-table scan under `ACCESS EXCLUSIVE` |
+| `add-column-default` | `ALTER TABLE ... ADD COLUMN ... DEFAULT` | table rewrite on PostgreSQL before 11 |
 | `create-index-not-concurrent` | `CREATE INDEX` without `CONCURRENTLY` | blocks writes for the whole build |
-| `drop-column` | `ALTER TABLE ... DROP COLUMN` | the previous app version still reads/writes it |
-| `rename-column` | `ALTER TABLE ... RENAME COLUMN` | running code still uses the old name |
+| `drop-column` | `ALTER TABLE ... DROP [COLUMN] ...` | the live app version still reads/writes it |
+| `rename-column` | `ALTER TABLE ... RENAME [COLUMN] ...` | running code still uses the old name |
 
-`SET NOT NULL` is treated as reviewed when the statement, or a comment directly above it,
-mentions a backfill or a validated constraint (`NOT VALID` / `VALIDATE CONSTRAINT`).
+`set-not-null` is treated as already reviewed when the statement, or a comment around
+it, mentions a backfill or a validated constraint (`NOT VALID`, `VALIDATE CONSTRAINT`).
+Everything else in a migration is ignored, so the output stays short enough to read.
 
-## Design
+## Why keywords in comments never trip it
 
-- `batten/tokenizer.py` — hand-written tokenizer for a PostgreSQL subset.
-  Single-quoted (with `''` escapes), dollar-quoted and double-quoted constructs and
-  `--` / nested `/* */` comments each become a single token; statements split on
-  semicolons outside those constructs, keeping per-statement line numbers. That is why a
-  comment containing `DROP COLUMN` is silent.
-- `batten/rules.py` — six rules over normalized statement tokens, at most one
-  finding per rule per statement, findings sorted by line.
-- `batten/cli.py` — argument parsing, text and JSON renderers, exit codes.
+batten does not grep for keywords. It runs a small tokenizer over the file first, so
+single-quoted strings (`''` escapes and `E'...'` backslash escapes), dollar-quoted
+bodies (`$$...$$` and `$tag$...$tag$`), double-quoted identifiers, `--` line comments,
+and nested `/* ... */` block comments each collapse into a single token. Statements are
+then split on semicolons that fall outside those constructs, with the line number
+carried per statement. The practical upshot: a `DROP COLUMN` written inside a comment, a
+string, or a quoted identifier is invisible to the rules.
 
 ## Tests
 
@@ -49,23 +71,25 @@ mentions a backfill or a validated constraint (`NOT VALID` / `VALIDATE CONSTRAIN
 python -m unittest discover -s tests -v
 ```
 
-The corpus in `tests/corpus/` is golden-style: every `.sql` file has an expected
-`{rule, line}` list in `tests/corpus/expected.json`. The suite covers a safe migration
-(zero findings, exit 0), exactly one firing of each rule on its dedicated example with the
-expected line, the same keywords inside comments and all string forms (silent), a mixed
-multi-statement file reporting only the unsafe subset, and CLI exit codes plus `--json`
-output.
+`tests/corpus/` is a small golden corpus: every `.sql` file has its expected
+`{rule, line}` list recorded in `tests/corpus/expected.json`. The suite checks one
+dedicated example per rule, a fully safe migration, the safe rewrites that must stay
+silent, keywords buried in each string/comment form, a mixed multi-statement file, and
+the CLI's text/JSON output and exit codes.
 
-Status: passing — 19 tests on CI ([run history](https://github.com/M-2000-0/batten/actions)).
+Status: 30 tests, passing on Python 3.12.
 
 ## Limitations
 
-- SQL subset only: PostgreSQL syntax as written in a migration file. There is no Prisma or
-  other ORM front-end.
-- Rule matching is syntactic. Dynamic SQL built with `EXECUTE`, table rewrites caused by
-  other statement forms, and PostgreSQL 11+ constant defaults (which no longer rewrite)
-  are not modelled.
+- It understands PostgreSQL migrations as written in a `.sql` file. There is no ORM or
+  migration-tool front-end, and other SQL dialects are out of scope.
+- The rules are syntactic. Dynamic SQL assembled with `EXECUTE`, table rewrites caused by
+  statement forms not listed above, and PostgreSQL 11+ constant defaults (which no longer
+  rewrite the table) are not modelled — `add-column-default` is intentionally
+  conservative.
+- "A comment mentions a backfill" is a text match, not a check that the backfill actually
+  ran first.
 
----
+## License
 
-Part of a ten-repo systems portfolio — [M-2000-0](https://github.com/M-2000-0). MIT licensed.
+MIT — see [`LICENSE`](LICENSE).

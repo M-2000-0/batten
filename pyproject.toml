@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "batten"
+version = "0.1.0"
+description = "Static analyzer for PostgreSQL SQL migrations that flags statements which break zero-downtime deploys."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Patricio" }]
+keywords = ["sql", "postgresql", "migrations", "zero-downtime", "static-analysis", "linter", "database"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Database",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = []
+
+[project.scripts]
+batten = "batten.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/M-2000-0/batten"
+Repository = "https://github.com/M-2000-0/batten"
+
+[tool.setuptools]
+packages = ["batten"]

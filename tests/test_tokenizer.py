@@ -35,6 +35,24 @@ class TokenizerTest(unittest.TestCase):
         self.assertEqual(stmt.line, 1)
         self.assertEqual([t.line for t in tokenize("a\nb")], [1, 2])
 
+    def test_crlf_line_endings_count_lines_once(self):
+        stmts = parse("SELECT 1;\r\n\r\n-- note\r\nSELECT 2;\r\nSELECT 3;")
+        self.assertEqual([s.line for s in stmts], [1, 4, 5])
+        self.assertEqual([t.line for t in tokenize("a\r\nb")], [1, 2])
+
+    def test_unterminated_string_consumes_to_end_of_input(self):
+        tokens = tokenize("SELECT 'unterminated")
+        self.assertEqual(tokens[-1].kind, "string")
+        self.assertEqual(tokens[-1].text, "'unterminated")
+
+    def test_unterminated_block_comment_is_one_token(self):
+        tokens = tokenize("/* unterminated")
+        self.assertEqual([t.kind for t in tokens], ["comment"])
+
+    def test_dollar_quoted_body_with_words_hides_them(self):
+        (stmt,) = parse("SELECT $tag$ DROP COLUMN x; $tag$;")
+        self.assertEqual(stmt.words[1].text, "$tag$ DROP COLUMN x; $tag$")
+
 
 if __name__ == "__main__":
     unittest.main()
