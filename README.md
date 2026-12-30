@@ -7,6 +7,14 @@ which statements will take a heavy lock or break the app version that is still s
 traffic. It reads the file as text — no database connection, no driver, no
 configuration; the whole tool is standard-library Python.
 
+## Scope (30-second read)
+
+| | |
+|---|---|
+| **Guarantees** | Syntactic detection of a small, named set of risky PostgreSQL migration shapes (6 rules), with line numbers, rule IDs, and expand/contract guidance. Keywords inside strings/comments/quoted identifiers are ignored by the tokenizer. |
+| **Assumes** | PostgreSQL `.sql` migration files written as plain SQL. The file is the source of truth for the check; rule matches are based on statement shape, not runtime database state. |
+| **Non-goals** | Not a database simulator or migration planner. No ORM front-ends, no dynamic SQL (`EXECUTE`) analysis, no guarantee that a "safe" file is operationally safe, and no proof that a mentioned backfill/validation actually ran. PostgreSQL 11+ constant-default rewrite behavior is not modeled (`add-column-default` is intentionally conservative). |
+
 ## The problem, concretely
 
 A migration can look harmless and still hold an `ACCESS EXCLUSIVE` lock on a large
@@ -78,6 +86,8 @@ silent, keywords buried in each string/comment form, a mixed multi-statement fil
 the CLI's text/JSON output and exit codes.
 
 Status: 30 tests, passing on Python 3.12.
+
+Proof artifacts: [CI runs](https://github.com/M-2000-0/batten/actions/workflows/ci.yml) · [golden corpus](https://github.com/M-2000-0/batten/tree/main/tests/corpus) · [tests](https://github.com/M-2000-0/batten/tree/main/tests) · [src](https://github.com/M-2000-0/batten/tree/main/batten).
 
 ## Limitations
 
